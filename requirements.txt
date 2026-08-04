@@ -1,4 +1,6 @@
 fastapi
 mangum
 deep-translator
+requests
+beautifulsoup4
 pydantic

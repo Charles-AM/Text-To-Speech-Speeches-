@@ -1,18 +1,27 @@
-# Vercel Serverless Entry Point
-# pip install fastapi mangum deep-translator pydantic
+# api/index.py — Vercel Serverless Entry Point
 
 import html
+import sys
+import traceback
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from deep_translator import GoogleTranslator
+
+# Try to import deep_translator; if it fails we can still show the UI
+try:
+    from deep_translator import GoogleTranslator
+    TRANSLATOR_AVAILABLE = True
+except Exception as import_err:
+    print("DEEP_TRANSLATOR IMPORT FAILED:", import_err, file=sys.stderr)
+    TRANSLATOR_AVAILABLE = False
+    GoogleTranslator = None
+
 from mangum import Mangum
 
 # ─── FastAPI App ─────────────────────────────────────────────────────────────
 app = FastAPI(title="Speeches")
 
-# CORS: open to all for demo; restrict to your domain in production
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -91,7 +100,6 @@ HTML_PAGE = """
             color: rgba(255,255,255,0.85);
             font-size: 0.95rem;
             margin-bottom: 32px;
-            font-weight: 400;
         }
         .form-group { margin-bottom: 20px; }
         label {
@@ -384,21 +392,46 @@ HTML_PAGE = """
 async def root():
     return HTML_PAGE
 
+@app.get("/health")
+async def health():
+    """Use this to verify the app boots correctly without calling translate."""
+    return {
+        "status": "ok",
+        "translator_available": TRANSLATOR_AVAILABLE,
+        "python_version": sys.version,
+    }
+
 @app.post("/translate")
 async def translate(req: TranslateRequest):
+    if not TRANSLATOR_AVAILABLE:
+        raise HTTPException(
+            status_code=503,
+            detail="Translation engine failed to load. Check server logs."
+        )
+
     safe_text = html.escape(req.text)
+
     if req.src not in LANG_MAP or req.tgt not in LANG_MAP:
         raise HTTPException(status_code=400, detail="Unsupported language selected.")
+
     try:
         translator = GoogleTranslator(source=req.src, target=req.tgt)
         result = translator.translate(safe_text)
+
         if result is None:
             raise HTTPException(status_code=500, detail="Translation returned empty. Please try again.")
+
         return {"translated_text": result}
     except HTTPException:
         raise
-    except Exception:
-        raise HTTPException(status_code=500, detail="Translation service is temporarily unavailable. Please try again later.")
+    except Exception as e:
+        traceback_str = traceback.format_exc()
+        print("[TRANSLATION ERROR]", e, file=sys.stderr)
+        print(traceback_str, file=sys.stderr)
+        raise HTTPException(
+            status_code=500,
+            detail="Translation service is temporarily unavailable. Please try again later."
+        )
 
 # ─── Vercel Serverless Handler ────────────────────────────────────────────────
 handler = Mangum(app)
