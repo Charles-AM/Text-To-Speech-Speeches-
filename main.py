@@ -1,17 +1,15 @@
-# pip install fastapi uvicorn googletrans==4.0.0-rc1
+# pip install fastapi uvicorn deep-translator
 # Run with: python main.py
 
-import html
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from deep_translator import GoogleTranslator
 import uvicorn
 
 from api.static_ui import HTML_PAGE
+from api.translate_service import TranslationError, translate_text
 
-# ─── Security Hardening ──────────────────────────────────────────────────────
 app = FastAPI(title="Speeches")
 
 app.add_middleware(
@@ -22,40 +20,32 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ─── Pydantic Validation ───────────────────────────────────────────────────────
+
 class TranslateRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1000, description="Text to translate")
     src: str = Field(..., min_length=2, max_length=10, description="Source language code")
     tgt: str = Field(..., min_length=2, max_length=10, description="Target language code")
 
-# ─── Language Mapping for UI ↔ googletrans ───────────────────────────────────
-LANG_MAP = {
-    "en": "English",
-    "es": "Spanish",
-    "fr": "French",
-    "de": "German",
-    "zh-cn": "Chinese",
-    "ja": "Japanese",
-    "pt": "Portuguese",
-}
 
 @app.post("/translate")
 async def translate(req: TranslateRequest):
-    safe_text = html.escape(req.text)
-    if req.src not in LANG_MAP or req.tgt not in LANG_MAP:
-        raise HTTPException(status_code=400, detail="Unsupported language selected.")
     try:
-        translator = GoogleTranslator(source=req.src, target=req.tgt)
-        result = translator.translate(safe_text)
-        return {"translated_text": result}
-    except Exception:
-        raise HTTPException(status_code=500, detail="Translation service is temporarily unavailable. Please try again later.")
-# ─── Endpoints ───────────────────────────────────────────────────────────────
+        translated_text = translate_text(req.text, req.src, req.tgt)
+        return {"translated_text": translated_text}
+    except TranslationError as error:
+        status_code = 429 if error.rate_limited else 400
+        raise HTTPException(status_code=status_code, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Translation service is temporarily unavailable. Please try again later.",
+        ) from error
+
+
 @app.get("/", response_class=HTMLResponse)
 async def root():
     return HTML_PAGE
 
 
-# ─── Entry Point ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000)
