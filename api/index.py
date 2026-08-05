@@ -17,8 +17,11 @@ except Exception as import_err:
     TRANSLATOR_AVAILABLE = False
     GoogleTranslator = None
 
+from pathlib import Path
+
 from mangum import Mangum
-from static_ui import HTML_PAGE
+
+HTML_PAGE = (Path(__file__).resolve().parent / "static_ui.html").read_text(encoding="utf-8")
 
 # ─── FastAPI App ─────────────────────────────────────────────────────────────
 app = FastAPI(title="Speeches")
