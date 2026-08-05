@@ -5,7 +5,10 @@
       "src": "api/index.py",
       "use": "@vercel/python",
       "config": {
-        "includeFiles": "api/static_ui.html api/translate_service.py"
+        "includeFiles": [
+          "api/static_ui.html",
+          "api/translate_service.py"
+        ]
       }
     }
   ],
