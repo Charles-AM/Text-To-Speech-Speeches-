@@ -407,6 +407,39 @@
         const outputArea = document.getElementById('outputArea');
         const outputText = document.getElementById('outputText');
         const synth = window.speechSynthesis;
+        let voices = [];
+        let lastRequestAt = 0;
+        const MIN_REQUEST_GAP_MS = 1200;
+
+        const SPEECH_LANG = {
+            'en': 'en-US',
+            'es': 'es-ES',
+            'fr': 'fr-FR',
+            'de': 'de-DE',
+            'zh-cn': 'zh-CN',
+            'ja': 'ja-JP',
+            'pt': 'pt-PT'
+        };
+
+        function loadVoices() {
+            voices = synth.getVoices() || [];
+        }
+
+        loadVoices();
+        if (typeof synth.addEventListener === 'function') {
+            synth.addEventListener('voiceschanged', loadVoices);
+        } else {
+            synth.onvoiceschanged = loadVoices;
+        }
+
+        function pickVoice(langCode) {
+            const speechLang = SPEECH_LANG[langCode] || langCode;
+            const langPrefix = speechLang.split('-')[0];
+
+            return voices.find((voice) => voice.lang === speechLang)
+                || voices.find((voice) => voice.lang && voice.lang.startsWith(langPrefix))
+                || null;
+        }
 
         function setOrbState(state, label) {
             orbStage.classList.remove('processing', 'speaking');
@@ -424,18 +457,33 @@
         }
 
         function speak(text, lang) {
+            if (!text) return;
+
+            const speechLang = SPEECH_LANG[lang] || lang;
+            const voice = pickVoice(lang);
+
             if (synth.speaking) synth.cancel();
 
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = lang;
-            utterance.rate = 1;
-            utterance.pitch = 1;
+            const startSpeaking = () => {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = speechLang;
+                utterance.rate = 0.95;
+                utterance.pitch = 1;
+                if (voice) utterance.voice = voice;
 
-            utterance.onstart = () => setOrbState('speaking', 'Speaking');
-            utterance.onend = () => setOrbState(null, 'Ready');
-            utterance.onerror = () => setOrbState(null, 'Ready');
+                utterance.onstart = () => setOrbState('speaking', 'Speaking');
+                utterance.onend = () => setOrbState(null, 'Ready');
+                utterance.onerror = (event) => {
+                    if (event.error === 'canceled') return;
+                    setOrbState(null, 'Ready');
+                    showError('Speech playback failed. Try clicking Translate & Speak again.');
+                };
 
-            synth.speak(utterance);
+                synth.speak(utterance);
+            };
+
+            // Chrome often needs a short pause after cancel() before speaking again.
+            setTimeout(startSpeaking, 80);
         }
 
         stopBtn.addEventListener('click', () => {
@@ -453,6 +501,13 @@
                 showError('Please enter some text to translate.');
                 return;
             }
+
+            const now = Date.now();
+            if (now - lastRequestAt < MIN_REQUEST_GAP_MS) {
+                showError('Please wait a moment before translating again.');
+                return;
+            }
+            lastRequestAt = now;
 
             hideError();
             outputArea.classList.remove('visible');
@@ -473,7 +528,11 @@
                 const data = await res.json();
 
                 if (!res.ok) {
-                    throw new Error(data.detail || 'Translation failed.');
+                    const detail = data.detail;
+                    const message = Array.isArray(detail)
+                        ? detail.map((item) => item.msg || item).join(' ')
+                        : (detail || 'Translation failed.');
+                    throw new Error(message);
                 }
 
                 outputText.textContent = data.translated_text;
