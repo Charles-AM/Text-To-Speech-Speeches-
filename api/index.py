@@ -1,5 +1,6 @@
 # api/index.py — Vercel Serverless Entry Point
 
+import importlib.util
 import sys
 import traceback
 from pathlib import Path
@@ -10,9 +11,29 @@ from fastapi.middleware.cors import CORSMiddleware
 from mangum import Mangum
 from pydantic import BaseModel, Field
 
-from translate_service import LANG_MAP, TranslationError, translate_text
+_API_DIR = Path(__file__).resolve().parent
 
-HTML_PAGE = (Path(__file__).resolve().parent / "static_ui.html").read_text(encoding="utf-8")
+
+def _load_local_module(module_name: str, filename: str):
+    """Load a Python file bundled next to this handler on Vercel."""
+    module_path = _API_DIR / filename
+    if not module_path.exists():
+        raise RuntimeError(f"Missing bundled file: {filename}")
+
+    spec = importlib.util.spec_from_file_location(module_name, module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load bundled module: {filename}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_translate = _load_local_module("translate_service", "translate_service.py")
+TranslationError = _translate.TranslationError
+translate_text = _translate.translate_text
+
+HTML_PAGE = (_API_DIR / "static_ui.html").read_text(encoding="utf-8")
 
 TRANSLATOR_AVAILABLE = True
 try:
