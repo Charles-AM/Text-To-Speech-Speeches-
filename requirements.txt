@@ -2,6 +2,7 @@ fastapi
 uvicorn
 mangum
 deep-translator
+edge-tts
 requests
 beautifulsoup4
 pydantic

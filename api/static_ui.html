@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Speeches</title>
+    <meta name="description" content="Real-time text-to-speech translator with a free browser voice and an optional neural cloud voice.">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -15,6 +16,7 @@
             --accent-warm: #ffb347;
             --panel: rgba(255, 255, 255, 0.04);
             --border: rgba(255, 255, 255, 0.1);
+            --amp: 1;
         }
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -25,6 +27,11 @@
             color: var(--text);
             background: radial-gradient(ellipse at 50% 0%, #1a1040 0%, var(--bg) 55%);
             overflow-x: hidden;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent-warm);
+            outline-offset: 2px;
         }
 
         .stars {
@@ -52,8 +59,8 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 32px 20px 40px;
-            gap: 28px;
+            padding: 32px 20px 24px;
+            gap: 24px;
         }
 
         .header {
@@ -110,8 +117,9 @@
                 0 0 60px rgba(124, 92, 255, 0.55),
                 0 0 120px rgba(124, 92, 255, 0.25),
                 inset 0 -20px 40px rgba(0, 0, 0, 0.35);
-            transition: transform 0.4s ease, box-shadow 0.4s ease, filter 0.4s ease;
+            transition: box-shadow 0.4s ease, filter 0.4s ease;
             animation: orbBreathe 5s ease-in-out infinite;
+            cursor: pointer;
         }
 
         @keyframes orbBreathe {
@@ -133,6 +141,14 @@
                 0 0 90px rgba(255, 179, 71, 0.65),
                 0 0 160px rgba(255, 107, 203, 0.3);
             filter: hue-rotate(-15deg);
+        }
+
+        /* When cloud audio is playing we drive the scale directly from
+           real playback amplitude via Web Audio, so the CSS keyframe
+           steps aside and lets --amp take over. */
+        .orb-stage.live-amp .orb {
+            animation: none;
+            transform: scale(var(--amp));
         }
 
         @keyframes orbSpin {
@@ -174,6 +190,13 @@
 
         .form-group { margin-bottom: 16px; }
 
+        .label-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
         label {
             display: block;
             font-size: 0.75rem;
@@ -181,8 +204,17 @@
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: var(--muted);
-            margin-bottom: 8px;
         }
+
+        .label-row label { margin-bottom: 0; }
+
+        .char-count {
+            font-size: 0.7rem;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .char-count.near-limit { color: var(--accent-warm); }
 
         textarea {
             width: 100%;
@@ -235,6 +267,44 @@
 
         select option { background: #1a1040; color: var(--text); }
 
+        .engine-toggle {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .engine-option {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.25);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .engine-option span {
+            font-size: 0.7rem;
+            font-weight: 400;
+            color: var(--muted);
+        }
+
+        .engine-option.active {
+            border-color: rgba(124, 92, 255, 0.7);
+            background: rgba(124, 92, 255, 0.14);
+        }
+
+        .voice-gender {
+            margin-top: 10px;
+        }
+
         .btn-row {
             display: flex;
             gap: 10px;
@@ -251,6 +321,11 @@
             font-weight: 600;
             cursor: pointer;
             transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+            text-align: center;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .btn:active:not(:disabled) { transform: scale(0.98); }
@@ -278,6 +353,13 @@
 
         .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); }
 
+        .download-row {
+            margin-top: 10px;
+            display: none;
+        }
+
+        .download-row.visible { display: flex; animation: fadeUp 0.3s ease; }
+
         .output {
             margin-top: 16px;
             padding: 16px;
@@ -297,13 +379,32 @@
             to { opacity: 1; transform: translateY(0); }
         }
 
+        .output-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
         .output-label {
             font-size: 0.7rem;
             text-transform: uppercase;
             letter-spacing: 0.1em;
             color: var(--muted);
-            margin-bottom: 6px;
         }
+
+        .icon-btn-mini {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            font-size: 0.75rem;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 6px;
+            transition: color 0.2s ease, background 0.2s ease;
+        }
+
+        .icon-btn-mini:hover { color: var(--text); background: rgba(255,255,255,0.08); }
 
         .output-text {
             font-size: 1.05rem;
@@ -324,8 +425,27 @@
 
         .error.visible { display: block; animation: fadeUp 0.3s ease; }
 
+        .tech-footer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 4px;
+            padding: 0 20px;
+        }
+
+        .tech-footer span {
+            font-size: 0.68rem;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 4px 10px;
+        }
+
         @media (max-width: 480px) {
             .row { grid-template-columns: 1fr; }
+            .engine-toggle { grid-template-columns: 1fr; }
             .btn-row { flex-direction: column; }
             .panel { padding: 20px 16px; }
         }
@@ -344,14 +464,17 @@
             <div class="orb-ring"></div>
             <div class="orb-ring"></div>
             <div class="orb-ring"></div>
-            <div class="orb" id="orb"></div>
-            <span class="orb-label" id="orbLabel">Ready</span>
+            <div class="orb" id="orb" role="button" tabindex="0" aria-label="Translate and speak"></div>
+            <span class="orb-label" id="orbLabel" role="status" aria-live="polite">Ready</span>
         </div>
 
         <div class="panel">
             <div class="form-group">
-                <label for="inputText">Your text</label>
-                <textarea id="inputText" placeholder="Type something to translate and hear aloud..."></textarea>
+                <div class="label-row">
+                    <label for="inputText">Your text</label>
+                    <span class="char-count" id="charCount">0 / 1000</span>
+                </div>
+                <textarea id="inputText" maxlength="1000" placeholder="Type something to translate and hear aloud..."></textarea>
             </div>
 
             <div class="row">
@@ -381,24 +504,62 @@
                 </div>
             </div>
 
+            <div class="form-group">
+                <label id="engineLabel">Voice engine</label>
+                <div class="engine-toggle" role="radiogroup" aria-labelledby="engineLabel">
+                    <button type="button" class="engine-option active" id="engineBrowser" data-engine="browser" role="radio" aria-checked="true">
+                        Browser
+                        <span>Free · instant</span>
+                    </button>
+                    <button type="button" class="engine-option" id="engineCloud" data-engine="cloud" role="radio" aria-checked="false">
+                        Studio Cloud
+                        <span>Neural voice</span>
+                    </button>
+                </div>
+                <div class="voice-gender" id="voiceGenderRow" hidden>
+                    <label for="voiceGender">Voice</label>
+                    <select id="voiceGender">
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                    </select>
+                </div>
+            </div>
+
             <div class="btn-row">
                 <button id="translateBtn" class="btn btn-primary">Translate &amp; Speak</button>
                 <button id="stopBtn" class="btn btn-ghost">Stop</button>
             </div>
 
-            <div class="error" id="errorBox"></div>
+            <div class="download-row" id="downloadRow">
+                <a id="downloadBtn" class="btn btn-ghost" download="speeches.mp3" href="#">Download MP3</a>
+            </div>
+
+            <div class="error" id="errorBox" role="alert" aria-live="assertive"></div>
 
             <div class="output" id="outputArea">
-                <div class="output-label">Translation</div>
+                <div class="output-label-row">
+                    <div class="output-label">Translation</div>
+                    <button type="button" class="icon-btn-mini" id="copyBtn" aria-label="Copy translation">Copy</button>
+                </div>
                 <div class="output-text" id="outputText"></div>
             </div>
         </div>
+
+        <footer class="tech-footer">
+            <span>FastAPI</span>
+            <span>Web Speech API</span>
+            <span>Edge Neural TTS</span>
+            <span>Web Audio API</span>
+            <span>Vercel</span>
+        </footer>
     </div>
 
     <script>
         const orbStage = document.getElementById('orbStage');
+        const orb = document.getElementById('orb');
         const orbLabel = document.getElementById('orbLabel');
         const inputText = document.getElementById('inputText');
+        const charCount = document.getElementById('charCount');
         const srcLang = document.getElementById('srcLang');
         const tgtLang = document.getElementById('tgtLang');
         const translateBtn = document.getElementById('translateBtn');
@@ -406,10 +567,21 @@
         const errorBox = document.getElementById('errorBox');
         const outputArea = document.getElementById('outputArea');
         const outputText = document.getElementById('outputText');
+        const copyBtn = document.getElementById('copyBtn');
+        const engineBrowser = document.getElementById('engineBrowser');
+        const engineCloud = document.getElementById('engineCloud');
+        const voiceGenderRow = document.getElementById('voiceGenderRow');
+        const voiceGender = document.getElementById('voiceGender');
+        const downloadRow = document.getElementById('downloadRow');
+        const downloadBtn = document.getElementById('downloadBtn');
         const synth = window.speechSynthesis;
+
         let voices = [];
         let lastRequestAt = 0;
+        let engine = 'browser';
+        let lastAudioUrl = null;
         const MIN_REQUEST_GAP_MS = 1200;
+        const CHAR_LIMIT = 1000;
 
         const SPEECH_LANG = {
             'en': 'en-US',
@@ -456,7 +628,8 @@
             errorBox.classList.remove('visible');
         }
 
-        function speak(text, lang) {
+        // ---- Free browser voice (Web Speech API) ----
+        function speakBrowser(text, lang) {
             if (!text) return;
 
             const speechLang = SPEECH_LANG[lang] || lang;
@@ -486,13 +659,124 @@
             setTimeout(startSpeaking, 80);
         }
 
-        stopBtn.addEventListener('click', () => {
+        // ---- Cloud studio voice (real MP3, real-time amplitude via Web Audio) ----
+        let audioCtx = null;
+        let analyser = null;
+        let sourceNode = null;
+        let audioEl = null;
+        let rafId = null;
+
+        function ensureAudioGraph() {
+            if (audioCtx) return;
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+        }
+
+        function stopVisualizer() {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = null;
+            orbStage.classList.remove('live-amp');
+            document.documentElement.style.setProperty('--amp', '1');
+        }
+
+        function startVisualizer() {
+            if (!analyser) return;
+            orbStage.classList.add('live-amp');
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            const tick = () => {
+                analyser.getByteFrequencyData(data);
+                const avg = data.reduce((sum, v) => sum + v, 0) / data.length / 255;
+                document.documentElement.style.setProperty('--amp', (0.92 + avg * 0.55).toFixed(3));
+                rafId = requestAnimationFrame(tick);
+            };
+            tick();
+        }
+
+        function playCloudAudio(blobUrl) {
+            ensureAudioGraph();
+            if (!audioCtx) {
+                // No Web Audio support: still play the file, just without the live visual.
+                new Audio(blobUrl).play();
+                return;
+            }
+
+            if (!audioEl) {
+                audioEl = new Audio();
+                audioEl.addEventListener('play', () => {
+                    setOrbState('speaking', 'Speaking');
+                    startVisualizer();
+                });
+                audioEl.addEventListener('ended', () => {
+                    setOrbState(null, 'Ready');
+                    stopVisualizer();
+                });
+                audioEl.addEventListener('pause', stopVisualizer);
+            }
+
+            if (!sourceNode) {
+                sourceNode = audioCtx.createMediaElementSource(audioEl);
+                sourceNode.connect(analyser);
+                analyser.connect(audioCtx.destination);
+            }
+
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            audioEl.src = blobUrl;
+            audioEl.play();
+        }
+
+        function stopSpeech() {
             if (synth.speaking) synth.cancel();
+            if (audioEl) audioEl.pause();
+            stopVisualizer();
             setOrbState(null, 'Ready');
+        }
+
+        stopBtn.addEventListener('click', stopSpeech);
+
+        function setEngine(next) {
+            engine = next;
+            const cloudActive = engine === 'cloud';
+            engineBrowser.classList.toggle('active', !cloudActive);
+            engineCloud.classList.toggle('active', cloudActive);
+            engineBrowser.setAttribute('aria-checked', String(!cloudActive));
+            engineCloud.setAttribute('aria-checked', String(cloudActive));
+            voiceGenderRow.hidden = !cloudActive;
+        }
+
+        engineBrowser.addEventListener('click', () => setEngine('browser'));
+        engineCloud.addEventListener('click', () => setEngine('cloud'));
+
+        function updateCharCount() {
+            const len = inputText.value.length;
+            charCount.textContent = `${len} / ${CHAR_LIMIT}`;
+            charCount.classList.toggle('near-limit', len >= CHAR_LIMIT * 0.9);
+        }
+
+        inputText.addEventListener('input', updateCharCount);
+        updateCharCount();
+
+        copyBtn.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(outputText.textContent);
+                const original = copyBtn.textContent;
+                copyBtn.textContent = 'Copied';
+                setTimeout(() => { copyBtn.textContent = original; }, 1400);
+            } catch (err) {
+                showError('Could not copy to clipboard.');
+            }
         });
 
-        document.getElementById('orb').addEventListener('click', () => {
+        orb.addEventListener('click', () => {
             if (!translateBtn.disabled) translateBtn.click();
+        });
+        orb.addEventListener('keydown', (e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !translateBtn.disabled) {
+                e.preventDefault();
+                translateBtn.click();
+            }
         });
 
         translateBtn.addEventListener('click', async () => {
@@ -511,6 +795,8 @@
 
             hideError();
             outputArea.classList.remove('visible');
+            downloadRow.classList.remove('visible');
+            if (lastAudioUrl) { URL.revokeObjectURL(lastAudioUrl); lastAudioUrl = null; }
             translateBtn.disabled = true;
             setOrbState('processing', 'Translating');
 
@@ -537,7 +823,37 @@
 
                 outputText.textContent = data.translated_text;
                 outputArea.classList.add('visible');
-                speak(data.translated_text, tgtLang.value);
+
+                if (engine === 'cloud') {
+                    setOrbState('processing', 'Rendering voice');
+                    try {
+                        const speakRes = await fetch('/speak', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                text: data.translated_text,
+                                lang: tgtLang.value,
+                                voice: voiceGender.value
+                            })
+                        });
+
+                        if (!speakRes.ok) {
+                            const errPayload = await speakRes.json().catch(() => ({}));
+                            throw new Error(errPayload.detail || 'Cloud voice unavailable.');
+                        }
+
+                        const blob = await speakRes.blob();
+                        lastAudioUrl = URL.createObjectURL(blob);
+                        downloadBtn.href = lastAudioUrl;
+                        downloadRow.classList.add('visible');
+                        playCloudAudio(lastAudioUrl);
+                    } catch (cloudErr) {
+                        showError((cloudErr.message || 'Cloud voice failed.') + ' Using the browser voice instead.');
+                        speakBrowser(data.translated_text, tgtLang.value);
+                    }
+                } else {
+                    speakBrowser(data.translated_text, tgtLang.value);
+                }
 
             } catch (err) {
                 setOrbState(null, 'Ready');
